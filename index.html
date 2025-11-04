@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cotação Dólar - USD/BRL</title>
+    
+    <!-- Carregando o Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Fonte Inter para um visual mais moderno -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Define a fonte Inter como padrão */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Estilo simples para o spinner */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, .1);
+            border-left-color: #2563eb; /* Cor azul */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <!-- Card Principal -->
+    <div class="bg-white shadow-2xl rounded-2xl max-w-md w-full overflow-hidden">
+        
+        <!-- Cabeçalho do Card -->
+        <header class="bg-blue-600 p-6 text-white text-center">
+            <h1 class="text-3xl font-bold">
+                Cotação Dólar (USD/BRL)
+            </h1>
+            <p class="text-blue-100 opacity-90 mt-1">
+                Dados em tempo real via AwesomeAPI
+            </p>
+        </header>
+
+        <!-- Corpo do Card -->
+        <main class="p-6 md:p-8">
+
+            <!-- Estado de Carregamento (Loading) -->
+            <div id="loading" class="text-center py-8">
+                <div class="spinner mx-auto"></div>
+                <p class="text-gray-600 mt-3 font-medium">Carregando cotação...</p>
+            </div>
+
+            <!-- Estado de Erro -->
+            <div id="error" class="hidden text-center p-4 bg-red-100 text-red-700 rounded-lg">
+                <!-- A mensagem de erro será inserida pelo JavaScript -->
+            </div>
+
+            <!-- Conteúdo Principal (Dados da Cotação) -->
+            <div id="content" class="hidden space-y-5">
+                
+                <!-- Card: Valor Atual -->
+                <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                    <p class="text-sm font-medium text-gray-500">
+                        Valor Atual (Compra)
+                    </p>
+                    <p id="valor-atual" class="text-4xl font-bold text-gray-900 mt-1">
+                        <!-- R$ 5,00 -->
+                    </p>
+                </div>
+
+                <!-- Cards: Máxima e Mínima -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Card: Máxima -->
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="text-sm font-medium text-gray-500">
+                            Maior Valor do Dia
+                        </p>
+                        <p id="valor-maximo" class="text-2xl font-semibold text-green-600 mt-1">
+                            <!-- R$ 5,05 -->
+                        </p>
+                    </div>
+                    
+                    <!-- Card: Mínima -->
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="text-sm font-medium text-gray-500">
+                            Menor Valor do Dia
+                        </p>
+                        <p id="valor-minimo" class="text-2xl font-semibold text-red-600 mt-1">
+                            <!-- R$ 4,95 -->
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Botão de Atualizar -->
+                <button id="refreshBtn" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-all duration-300 shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50 disabled:opacity-50">
+                    Atualizar Cotação
+                </button>
+
+                <!-- Última Atualização -->
+                <p id="last-update" class="text-xs text-gray-400 text-center mt-4">
+                    <!-- Última atualização: 01/01/2024 10:30:00 -->
+                </p>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Aguarda o carregamento completo do DOM
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- Seleção dos Elementos do DOM ---
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            const contentEl = document.getElementById('content');
+            
+            const currentValueEl = document.getElementById('valor-atual');
+            const highValueEl = document.getElementById('valor-maximo');
+            const lowValueEl = document.getElementById('valor-minimo');
+            const lastUpdateEl = document.getElementById('last-update');
+            const refreshBtn = document.getElementById('refreshBtn');
+
+            // --- Constante da API ---
+            const API_URL = 'https://economia.awesomeapi.com.br/last/USD-BRL';
+
+            /**
+             * Formata um valor numérico para a moeda BRL (Real Brasileiro).
+             * @param {string | number} value - O valor a ser formatado.
+             * @returns {string} - O valor formatado como "R$ X,XX".
+             */
+            function formatAsBRL(value) {
+                const number = parseFloat(value);
+                if (isNaN(number)) {
+                    return 'N/A';
+                }
+                return number.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL'
+                });
+            }
+
+            /**
+             * Formata uma string de data/hora (API) para um formato legível.
+             * @param {string} dateTimeString - A string de data (ex: "2024-01-01 10:30:00").
+             * @returns {string} - A data e hora formatadas.
+             */
+            function formatDateTime(dateTimeString) {
+                try {
+                    // A API retorna "YYYY-MM-DD HH:MM:SS".
+                    const date = new Date(dateTimeString);
+                    return date.toLocaleString('pt-BR', {
+                        dateStyle: 'short',
+                        timeStyle: 'medium'
+                    });
+                } catch (e) {
+                    return 'Data indisponível';
+                }
+            }
+
+            /**
+             * Função principal para buscar e exibir a cotação do dólar.
+             */
+            async function fetchDollarQuote() {
+                // 1. Mostrar loading e esconder conteúdo/erro
+                loadingEl.classList.remove('hidden');
+                contentEl.classList.add('hidden');
+                errorEl.classList.add('hidden');
+                refreshBtn.disabled = true; // Desabilita o botão durante a carga
+
+                try {
+                    // 2. Fazer a chamada fetch para a API
+                    const response = await fetch(API_URL);
+
+                    // 3. Verificar se a resposta da rede foi bem-sucedida
+                    if (!response.ok) {
+                        throw new Error(`Erro de rede: ${response.status} ${response.statusText}`);
+                    }
+
+                    // 4. Converter a resposta para JSON
+                    const data = await response.json();
+
+                    // 5. Acessar o objeto específico da cotação (USDBRL)
+                    const quote = data.USDBRL;
+                    if (!quote) {
+                        throw new Error('Formato de resposta inesperado da API.');
+                    }
+
+                    // 6. Atualizar o HTML com os dados formatados
+                    currentValueEl.textContent = formatAsBRL(quote.bid);
+                    highValueEl.textContent = formatAsBRL(quote.high);
+                    lowValueEl.textContent = formatAsBRL(quote.low);
+                    lastUpdateEl.textContent = `Última atualização: ${formatDateTime(quote.create_date)}`;
+
+                    // 7. Mostrar o conteúdo e esconder o loading
+                    contentEl.classList.remove('hidden');
+                    loadingEl.classList.add('hidden');
+
+                } catch (error) {
+                    // 8. Lidar com erros
+                    console.error('Erro ao buscar cotação:', error);
+                    errorEl.textContent = `Não foi possível carregar a cotação: ${error.message}. Tente novamente.`;
+                    errorEl.classList.remove('hidden');
+                    loadingEl.classList.add('hidden');
+                
+                } finally {
+                    // 9. Reabilitar o botão, independente de sucesso ou falha
+                    refreshBtn.disabled = false;
+                }
+            }
+
+            // --- Adicionar Event Listeners ---
+            
+            // Adiciona o evento de clique ao botão de atualizar
+            refreshBtn.addEventListener('click', fetchDollarQuote);
+
+            // --- Execução Inicial ---
+            
+            // Chama a função pela primeira vez assim que a página carrega
+            fetchDollarQuote();
+
+        });
+    </script>
+</body>
+</html>
